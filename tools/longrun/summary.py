@@ -78,7 +78,7 @@ LEGEND = [
     "   pooled over the second half of each job's steps",
     "   return     = test return (1.0 = all food collected)",
     ("   whether    = did the step go worse than predicted by more than the threshold (1) or not (0): "
-     + "dL/dQ_tot above whether_threshold;  who = which agent has the largest mixer weight"),
+     + "TD error above whether_threshold;  who = which agent has the largest mixer weight"),
     "   blame      = the final answer: the agent named by who if whether says yes, else nobody",
     "   each       = every agent's own answer;  maj = the team's majority vote",
     "                all graded on the held-out test episodes (epsilon 0.05), which nothing is trained on;",

@@ -253,7 +253,7 @@ class QLearner:
     #     dL/dQ_tot = (2/|T|) * delta                    one value per step, the same for every agent
     #     dL/dQ_a   = dL/dQ_tot * dQ_tot/dQ_a            one value per step and agent
     # dQ_tot/dQ_a is the mixer weight of agent a, which is never negative.
-    # whether is trained on dL/dQ_tot, who on dL/dQ_a.
+    # whether is trained on delta, the part of dL/dQ_tot that belongs to the step; who on dL/dQ_a.
     # Every agent judges the same step from its own view, so all agents share each target, which has
     # one entry per step: (batch, steps).
     # ------------------------------------------------------------------------------------------------
@@ -264,16 +264,15 @@ class QLearner:
         predicted.  mask: (batch, steps, agents), larger than 0 on the real (not padded) steps and the
         same for every agent.
 
-        A step is blamable when dL/dQ_tot = (2/|T|) * delta is positive and larger than a fixed threshold,
-        the setting whether_threshold.  |T| is the number of real steps in the batch, so the same delta
-        gives a smaller dL/dQ_tot in a batch with more real steps.
+        A step is blamable when delta is larger than a fixed threshold, the setting whether_threshold.
+        delta is dL/dQ_tot without its factor 2/|T|.  That factor is the same for every step of a batch and
+        changes with the batch's size, so it is left out: the same miss then gets the same label in every
+        batch, the training batches and the held-out test alike.
 
         Returns (real, target).  real: (batch, steps), True on the steps that count, the real steps.
         target: (batch, steps), 1.0 if the step is blamable, else 0.0."""
         real = (mask[:, :, 0] > 0)  # (batch, steps)
-        n_real_steps = real.sum()  # |T|
-        dL_dQtot = 2 * delta / n_real_steps  # (batch, steps)
-        target = (dL_dQtot > self.args.whether_threshold).float()
+        target = (delta > self.args.whether_threshold).float()
         return real, target
 
     def _who_target(self, dL_dQa, mask):
