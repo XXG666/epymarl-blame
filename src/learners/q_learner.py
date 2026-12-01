@@ -35,6 +35,25 @@ class QLearner:
 
         self.optimiser = Adam(params=self.params, lr=args.lr)
 
+        # The parameters in two groups, each with its own gradient clipping in train:
+        #   blame_params  blame_fc1, the blame GRU and the two sub-heads, trained by the sub-heads' losses
+        #                 only
+        #   main_params   everything else (fc1, the GRU, the Q head, the mixer), trained by the TD loss; with
+        #                 blame_detach False, fc1 and the GRU also get the gradient of the sub-heads' losses
+        # With one clipping over all of them, a large gradient of the blame parameters would shrink the TD
+        # update.
+        self.blame_params = []
+        if args.n_blame_outputs > 0:
+            self.blame_params = mac.agent.blame_parameters()
+        self.main_params = []
+        for param in self.params:
+            is_blame_param = False
+            for blame_param in self.blame_params:
+                if param is blame_param:
+                    is_blame_param = True
+            if not is_blame_param:
+                self.main_params.append(param)
+
         # a little wasteful to deepcopy (e.g. duplicates action selector), but should work for any MAC
         self.target_mac = copy.deepcopy(mac)
 
@@ -212,7 +231,9 @@ class QLearner:
                 q_agents.backward(gradient=dL_dQa)
         else:
             loss.backward()
-        grad_norm = th.nn.utils.clip_grad_norm_(self.params, self.args.grad_norm_clip)
+        grad_norm = th.nn.utils.clip_grad_norm_(self.main_params, self.args.grad_norm_clip)
+        if len(self.blame_params) > 0:
+            blame_grad_norm = th.nn.utils.clip_grad_norm_(self.blame_params, self.args.grad_norm_clip)
         self.optimiser.step()
 
         self.training_steps += 1
@@ -230,6 +251,8 @@ class QLearner:
         if t_env - self.log_stats_t >= self.args.learner_log_interval:
             self.logger.log_stat("loss", loss.item(), t_env)
             self.logger.log_stat("grad_norm", grad_norm.item(), t_env)
+            if len(self.blame_params) > 0:
+                self.logger.log_stat("blame_grad_norm", blame_grad_norm.item(), t_env)
             mask_elems = mask.sum().item()
             self.logger.log_stat(
                 "td_error_abs", (masked_td_error.abs().sum().item() / mask_elems), t_env
